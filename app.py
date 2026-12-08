@@ -2,7 +2,6 @@
 import streamlit as st
 import pandas as pd
 import numpy as np
-import math
 
 from sklearn.model_selection import train_test_split
 from sklearn.compose import ColumnTransformer
@@ -100,6 +99,7 @@ uploaded_file = st.file_uploader(
     key="training_file"
 )
 
+
 if uploaded_file is not None:
 
     try:
@@ -116,13 +116,15 @@ if uploaded_file is not None:
         col1.metric("Rows", df.shape[0])
         col2.metric("Columns", df.shape[1])
 
+        # Target selection
         st.subheader("2. Select Target Column")
 
         target = st.selectbox(
-            "Choose the column to predict:",
+            "Choose the column you want to predict:",
             df.columns
         )
 
+        # Problem type selection
         problem_type = st.selectbox(
             "Select Problem Type:",
             [
@@ -175,7 +177,7 @@ if uploaded_file is not None:
                 X = clean_df.drop(columns=[target])
                 y = clean_df[target]
 
-                # Detect column types
+                # Detect feature types
                 numerical_columns = X.select_dtypes(
                     include=np.number
                 ).columns.tolist()
@@ -190,7 +192,7 @@ if uploaded_file is not None:
 
                 X = X[supported_columns]
 
-                # Remove completely empty features
+                # Remove completely empty columns
                 X = X.dropna(axis=1, how="all")
 
                 numerical_columns = [
@@ -203,7 +205,9 @@ if uploaded_file is not None:
 
                 if len(X) < 5:
 
-                    st.error("Dataset must contain at least 5 valid rows.")
+                    st.error(
+                        "Dataset must contain at least 5 valid rows."
+                    )
 
                 elif X.shape[1] == 0:
 
@@ -211,7 +215,9 @@ if uploaded_file is not None:
 
                 elif y.nunique() < 2:
 
-                    st.error("Target must contain at least 2 different values.")
+                    st.error(
+                        "Target must contain at least 2 different values."
+                    )
 
                 elif (
                     detected_type == "Classification"
@@ -219,8 +225,7 @@ if uploaded_file is not None:
                 ):
 
                     st.error(
-                        "Each target class needs at least 2 records "
-                        "for reliable training and testing."
+                        "Each target class needs at least 2 records."
                     )
 
                 else:
@@ -300,15 +305,19 @@ if uploaded_file is not None:
 
                                     result = {
                                         "Model": name,
+
                                         "Accuracy": accuracy_score(
-                                            y_test, predictions
+                                            y_test,
+                                            predictions
                                         ),
+
                                         "Precision": precision_score(
                                             y_test,
                                             predictions,
                                             average="weighted",
                                             zero_division=0
                                         ),
+
                                         "Recall": recall_score(
                                             y_test,
                                             predictions,
@@ -321,9 +330,12 @@ if uploaded_file is not None:
 
                                     result = {
                                         "Model": name,
+
                                         "MAE": mean_absolute_error(
-                                            y_test, predictions
+                                            y_test,
+                                            predictions
                                         ),
+
                                         "R2 Score": (
                                             r2_score(y_test, predictions)
                                             if len(y_test) > 1
@@ -343,11 +355,14 @@ if uploaded_file is not None:
 
                             progress.progress((i + 1) / len(models))
 
+                        # Display results
                         if trained_models:
 
                             results_df = pd.DataFrame(results)
 
-                            st.success("Training completed successfully!")
+                            st.success(
+                                "Training completed successfully!"
+                            )
 
                             st.subheader("3. Model Comparison")
                             st.dataframe(results_df)
@@ -366,7 +381,8 @@ if uploaded_file is not None:
                                 ].idxmin()
 
                             best_name = results_df.loc[
-                                best_index, "Model"
+                                best_index,
+                                "Model"
                             ]
 
                             best_model = trained_models[best_name]
@@ -384,7 +400,9 @@ if uploaded_file is not None:
 
                             st.session_state["feature_data"] = X.copy()
 
-                            st.session_state["problem_type"] = detected_type
+                            st.session_state["problem_type"] = (
+                                detected_type
+                            )
 
                             st.session_state["target_name"] = target
 
@@ -409,6 +427,10 @@ if uploaded_file is not None:
             except Exception as e:
 
                 st.error(f"Training error: {e}")
+
+    except Exception as e:
+
+        st.error(f"Could not read or process uploaded file: {e}")
 
 
 # =====================================
@@ -436,8 +458,6 @@ if (
     feature_columns = st.session_state["feature_columns"]
 
     feature_data = st.session_state["feature_data"]
-
-    problem_type = st.session_state["problem_type"]
 
     # =====================================
     # 7. MANUAL PREDICTION
@@ -506,7 +526,6 @@ if (
 
         st.success(f"Prediction: {prediction[0]}")
 
-
     # =====================================
     # 8. BATCH PREDICTION
     # =====================================
@@ -531,7 +550,8 @@ if (
             st.dataframe(new_df.head())
 
             missing_columns = [
-                c for c in feature_columns if c not in new_df.columns
+                c for c in feature_columns
+                if c not in new_df.columns
             ]
 
             if missing_columns:
@@ -558,7 +578,9 @@ if (
 
                     st.dataframe(output_df)
 
-                    csv = output_df.to_csv(index=False).encode("utf-8-sig")
+                    csv = output_df.to_csv(
+                        index=False
+                    ).encode("utf-8-sig")
 
                     st.download_button(
                         "⬇️ Download Predictions",
