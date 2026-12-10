@@ -32,8 +32,435 @@ st.set_page_config(
     layout="wide"
 )
 
+
+# --------------------------------------------------
+# 1.1 MODERN UI/UX DESIGN SYSTEM
+# --------------------------------------------------
+
+st.markdown("""
+<style>
+
+/* ================================
+   GLOBAL APPLICATION
+================================ */
+
+.stApp {
+    background: linear-gradient(
+        135deg,
+        #0b1120 0%,
+        #111c32 100%
+    );
+    color: #e5e7eb;
+}
+
+.block-container {
+    padding-top: 2rem;
+    padding-bottom: 3rem;
+    max-width: 1450px;
+}
+
+/* ================================
+   TYPOGRAPHY
+================================ */
+
+h1 {
+    color: #f8fafc !important;
+    font-size: 2.5rem !important;
+    font-weight: 800 !important;
+    letter-spacing: -1px;
+}
+
+h2, h3 {
+    color: #e2e8f0 !important;
+    font-weight: 700 !important;
+}
+
+p, label, .stMarkdown {
+    color: #cbd5e1;
+}
+
+/* ================================
+   SIDEBAR
+================================ */
+
+[data-testid="stSidebar"] {
+    background: #0f172a;
+    border-right: 1px solid #263449;
+}
+
+[data-testid="stSidebar"] h1,
+[data-testid="stSidebar"] h2,
+[data-testid="stSidebar"] h3,
+[data-testid="stSidebar"] p {
+    color: #f8fafc !important;
+}
+
+/* ================================
+   HEADER
+================================ */
+
+.main-header {
+    background: linear-gradient(
+        120deg,
+        #172554,
+        #312e81
+    );
+    padding: 30px;
+    border-radius: 18px;
+    border: 1px solid #3730a3;
+    margin-bottom: 28px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+}
+
+.header-label {
+    font-size: 12px;
+    color: #93c5fd;
+    font-weight: 700;
+    letter-spacing: 2px;
+}
+
+.header-title {
+    color: white !important;
+    font-size: 34px !important;
+    font-weight: 800;
+    margin: 12px 0 5px 0;
+}
+
+.header-description {
+    color: #c7d2fe !important;
+    font-size: 15px;
+}
+
+/* ================================
+   METRIC CARDS
+================================ */
+
+[data-testid="stMetric"] {
+    background: linear-gradient(
+        145deg,
+        #17243b,
+        #1e293b
+    );
+    padding: 22px;
+    border-radius: 16px;
+    border: 1px solid #334155;
+    box-shadow: 0 5px 20px rgba(0,0,0,0.18);
+}
+
+[data-testid="stMetricLabel"] {
+    color: #94a3b8 !important;
+}
+
+[data-testid="stMetricValue"] {
+    color: #60a5fa !important;
+    font-weight: 800;
+}
+
+/* ================================
+   BUTTONS
+================================ */
+
+.stButton > button,
+.stDownloadButton > button {
+    background: linear-gradient(
+        135deg,
+        #2563eb,
+        #4f46e5
+    );
+    color: white !important;
+    border: none;
+    border-radius: 10px;
+    padding: 0.65rem 1.5rem;
+    font-weight: 700;
+    transition: all 0.25s ease;
+}
+
+.stButton > button:hover,
+.stDownloadButton > button:hover {
+    background: linear-gradient(
+        135deg,
+        #1d4ed8,
+        #4338ca
+    );
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(37,99,235,0.3);
+}
+
+/* ================================
+   FILE UPLOADER
+================================ */
+
+[data-testid="stFileUploader"] {
+    background: #17243b;
+    border: 1px dashed #3b82f6;
+    border-radius: 14px;
+    padding: 15px;
+}
+
+/* ================================
+   DATAFRAMES
+================================ */
+
+[data-testid="stDataFrame"] {
+    border: 1px solid #334155;
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+/* ================================
+   INPUT FIELDS
+================================ */
+
+.stSelectbox > div > div,
+.stNumberInput > div > div,
+.stTextInput > div > div {
+    background: #1e293b;
+    border-radius: 9px;
+}
+
+/* ================================
+   FORMS
+================================ */
+
+[data-testid="stForm"] {
+    background: #17243b;
+    border: 1px solid #334155;
+    border-radius: 15px;
+    padding: 20px;
+}
+
+/* ================================
+   ALERTS
+================================ */
+
+[data-testid="stAlert"] {
+    border-radius: 12px;
+}
+
+/* ================================
+   EXPANDERS
+================================ */
+
+[data-testid="stExpander"] {
+    background: #17243b;
+    border: 1px solid #334155;
+    border-radius: 12px;
+}
+
+/* ================================
+   DIVIDERS
+================================ */
+
+hr {
+    border-color: #334155;
+}
+
+/* ================================
+   RESPONSIVE DESIGN
+================================ */
+
+@media (max-width: 768px) {
+
+    h1 {
+        font-size: 1.8rem !important;
+    }
+
+    .block-container {
+        padding: 1rem;
+    }
+
+    .header-title {
+        font-size: 25px !important;
+    }
+
+}
+
+</style>
+""", unsafe_allow_html=True)
+
+
+# --------------------------------------------------
+# 1.2 MODERN APPLICATION HEADER
+# --------------------------------------------------
+
+st.markdown("""
+<div class="main-header">
+
+    <div class="header-label">
+        INTELLIGENT DATA SCIENCE PLATFORM
+    </div>
+
+    <div class="header-title">
+        🤖 Universal ML Agent
+    </div>
+
+    <div class="header-description">
+        Analyze data • Train machine learning models •
+        Evaluate performance • Generate predictions
+    </div>
+
+</div>
+""", unsafe_allow_html=True)
+
+
+# --------------------------------------------------
+# 1.3 SIDEBAR BRANDING
+# --------------------------------------------------
+
+st.sidebar.markdown("""
+<div style="
+    background:linear-gradient(135deg,#1d4ed8,#4338ca);
+    padding:22px;
+    border-radius:14px;
+    text-align:center;
+    margin-bottom:20px;
+">
+
+    <div style="font-size:38px;">🤖</div>
+
+    <h3 style="color:white !important;margin:8px;">
+        Universal ML Agent
+    </h3>
+
+    <p style="
+        color:#dbeafe !important;
+        font-size:12px;
+    ">
+        Machine Learning Workspace
+    </p>
+
+</div>
+""", unsafe_allow_html=True)
+
+
+st.sidebar.markdown("""
+<div style="
+    background:#17243b;
+    border:1px solid #334155;
+    border-radius:12px;
+    padding:15px;
+">
+
+    <p style="
+        color:#60a5fa !important;
+        font-weight:700;
+    ">
+        APPLICATION WORKFLOW
+    </p>
+
+    <p>📂 Dataset Upload</p>
+    <p>🔍 Data Analysis</p>
+    <p>🧹 Data Cleaning</p>
+    <p>🧠 Model Training</p>
+    <p>📊 Model Evaluation</p>
+    <p>🎯 Predictions</p>
+
+</div>
+""", unsafe_allow_html=True)
+
+
+# --------------------------------------------------
+# 1.4 WORKFLOW INDICATOR
+# --------------------------------------------------
+
+st.markdown("""
+<div style="
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+    margin:15px 0 28px 0;
+">
+
+    <div style="
+        background:#1e3a8a;
+        padding:12px 18px;
+        border-radius:10px;
+        color:white;
+        font-weight:600;
+    ">
+        📂 Upload
+    </div>
+
+    <div style="
+        background:#1e293b;
+        padding:12px 18px;
+        border-radius:10px;
+        color:#93c5fd;
+    ">
+        🔍 Analyze
+    </div>
+
+    <div style="
+        background:#1e293b;
+        padding:12px 18px;
+        border-radius:10px;
+        color:#93c5fd;
+    ">
+        🧠 Train
+    </div>
+
+    <div style="
+        background:#1e293b;
+        padding:12px 18px;
+        border-radius:10px;
+        color:#93c5fd;
+    ">
+        📊 Evaluate
+    </div>
+
+    <div style="
+        background:#1e293b;
+        padding:12px 18px;
+        border-radius:10px;
+        color:#93c5fd;
+    ">
+        🎯 Predict
+    </div>
+
+</div>
+""", unsafe_allow_html=True)
+
+
+# --------------------------------------------------
+# 1.5 REUSABLE UI SECTION HEADING
+# --------------------------------------------------
+
+def ui_section(title, subtitle, icon="✨"):
+
+    st.markdown(f"""
+    <div style="
+        margin-top:28px;
+        margin-bottom:18px;
+        padding:18px 20px;
+        background:linear-gradient(120deg,#172554,#1e293b);
+        border-left:4px solid #3b82f6;
+        border-radius:10px;
+    ">
+
+        <h3 style="
+            margin:0;
+            color:#f8fafc !important;
+        ">
+            {icon} {title}
+        </h3>
+
+        <p style="
+            margin:5px 0 0 0;
+            color:#94a3b8 !important;
+            font-size:13px;
+        ">
+            {subtitle}
+        </p>
+
+    </div>
+    """, unsafe_allow_html=True)
+
+
 st.title("🤖 Universal Machine Learning Agent")
-st.write("Upload your dataset, analyze it, train ML models, and make predictions.")
+
+st.write(
+    "Upload your dataset, analyze it, train ML models, and make predictions."
+)
 
 
 # --------------------------------------------------
@@ -557,6 +984,13 @@ def main():
         "Universal Machine Learning Agent"
     )
 
+    # Main workflow introduction
+    ui_section(
+        "Machine Learning Workspace",
+        "Upload your dataset to begin the machine learning workflow.",
+        "🚀"
+    )
+
     st.header("Upload Your Dataset")
 
     uploaded_file = st.file_uploader(
@@ -579,12 +1013,30 @@ def main():
             st.success("Dataset uploaded successfully!")
 
             # Dataset analysis
+            ui_section(
+                "Dataset Analysis",
+                "Explore dataset structure, quality and statistics.",
+                "🔍"
+            )
+
             analyze_dataset(df)
 
             # Dataset exploration
+            ui_section(
+                "Dataset Exploration",
+                "Understand numerical and categorical features.",
+                "📊"
+            )
+
             explore_dataset(df)
 
             # Select target column
+            ui_section(
+                "Target Configuration",
+                "Choose the target column for your prediction model.",
+                "🎯"
+            )
+
             st.subheader("Select Target Column")
 
             target = st.selectbox(
@@ -604,8 +1056,27 @@ def main():
                 ]
             )
 
+            # Training button
+            st.markdown("""
+            <div style="
+                background:linear-gradient(120deg,#172554,#1e293b);
+                border:1px solid #334155;
+                border-radius:12px;
+                padding:16px;
+                margin:15px 0;
+            ">
+                <h4 style="color:#93c5fd !important;">
+                    🧠 Ready to Train?
+                </h4>
+                <p style="color:#cbd5e1 !important;">
+                    Clean your dataset, train multiple models,
+                    and automatically identify the best-performing model.
+                </p>
+            </div>
+            """, unsafe_allow_html=True)
+
             # Train models
-            if st.button("Clean Data and Train Models"):
+            if st.button("🚀 Clean Data and Train Models"):
 
                 cleaned_df = clean_data(
                     df,
@@ -630,6 +1101,12 @@ def main():
             if "model" in st.session_state:
 
                 st.divider()
+
+                ui_section(
+                    "Prediction Center",
+                    "Make individual predictions or process entire datasets.",
+                    "🎯"
+                )
 
                 make_prediction(
                     st.session_state["model"],
