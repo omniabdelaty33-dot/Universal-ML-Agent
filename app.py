@@ -1,7 +1,7 @@
 
-import streamlit as st
 import pandas as pd
 import numpy as np
+import streamlit as st
 
 from sklearn.model_selection import train_test_split
 from sklearn.compose import ColumnTransformer
@@ -11,584 +11,453 @@ from sklearn.preprocessing import StandardScaler, OneHotEncoder
 
 from sklearn.linear_model import LogisticRegression, LinearRegression
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
-from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
+from sklearn.ensemble import (
+    RandomForestClassifier,
+    RandomForestRegressor
+)
 
 from sklearn.metrics import (
     accuracy_score,
     precision_score,
     recall_score,
-    mean_absolute_error,
+    mean_squared_error,
     r2_score
 )
 
+# =====================================================
+# 1. DATA ANALYSIS
+# =====================================================
 
-# =====================================
-# 1. PAGE CONFIGURATION
-# =====================================
+def analyze_dataset(df):
 
-st.set_page_config(
-    page_title="Universal ML Agent",
-    page_icon="🤖",
-    layout="wide"
-)
+    st.subheader("Dataset Overview")
 
-st.title("🤖 Universal ML Agent")
+    st.write("Number of rows:", df.shape[0])
+    st.write("Number of columns:", df.shape[1])
 
-st.write(
-    "Upload your dataset, train machine learning models, "
-    "and predict new data automatically."
-)
+    st.write("Column Names:")
+    st.write(df.columns.tolist())
 
-st.divider()
+    st.write("Data Types:")
+    st.write(df.dtypes)
 
+    st.write("Missing Values:")
+    st.write(df.isnull().sum())
 
-# =====================================
-# 2. READ DATASET
-# =====================================
+    st.write("Duplicate Rows:")
+    st.write(df.duplicated().sum())
 
-def read_dataset(file):
-
-    if file.name.lower().endswith(".csv"):
-        return pd.read_csv(file)
-
-    return pd.read_excel(file)
+    st.write("Statistical Summary:")
+    st.write(df.describe(include="all"))
 
 
-# =====================================
-# 3. CREATE PREPROCESSOR
-# =====================================
+# =====================================================
+# 2. DATA CLEANING
+# =====================================================
 
-def create_preprocessor(numerical_columns, categorical_columns):
+def clean_data(df, target):
 
-    transformers = []
+    df = df.copy()
 
-    if numerical_columns:
+    st.subheader("Data Cleaning")
 
-        numerical_pipeline = Pipeline([
-            ("imputer", SimpleImputer(strategy="median")),
-            ("scaler", StandardScaler())
-        ])
+    # Remove completely duplicated rows
+    duplicates = df.duplicated().sum()
+    df = df.drop_duplicates()
 
-        transformers.append(
-            ("num", numerical_pipeline, numerical_columns)
-        )
+    st.write("Duplicate rows removed:", duplicates)
 
-    if categorical_columns:
+    # Replace infinite numerical values with missing values
+    numeric_columns = df.select_dtypes(
+        include=np.number
+    ).columns
 
-        categorical_pipeline = Pipeline([
-            ("imputer", SimpleImputer(strategy="most_frequent")),
-            ("encoder", OneHotEncoder(handle_unknown="ignore"))
-        ])
+    df[numeric_columns] = df[numeric_columns].replace(
+        [np.inf, -np.inf],
+        np.nan
+    )
 
-        transformers.append(
-            ("cat", categorical_pipeline, categorical_columns)
-        )
+    st.write("Infinite values replaced with missing values.")
 
-    return ColumnTransformer(transformers=transformers)
+    # Remove rows where the target value is missing
+    missing_targets = df[target].isnull().sum()
+
+    if missing_targets > 0:
+        df = df.dropna(subset=[target])
+
+    st.write("Rows removed because target was missing:",
+             missing_targets)
+
+    st.write("Missing values after cleaning:")
+    st.write(df.isnull().sum())
+
+    st.write("Dataset shape after cleaning:", df.shape)
+
+    return df
 
 
-# =====================================
-# 4. UPLOAD TRAINING DATA
-# =====================================
+# =====================================================
+# 3. EXPLORE DATASET
+# =====================================================
 
-st.header("1. Upload Training Dataset")
+def explore_dataset(df):
 
-uploaded_file = st.file_uploader(
-    "Choose CSV or Excel file",
-    type=["csv", "xlsx", "xls"],
-    key="training_file"
-)
+    st.subheader("Data Exploration")
+
+    numerical_columns = df.select_dtypes(
+        include=np.number
+    ).columns.tolist()
+
+    categorical_columns = df.select_dtypes(
+        exclude=np.number
+    ).columns.tolist()
+
+    st.write("Numerical Columns:")
+    st.write(numerical_columns)
+
+    st.write("Categorical Columns:")
+    st.write(categorical_columns)
+
+    for column in categorical_columns:
+        st.write(f"Unique values in {column}:")
+        st.write(df[column].nunique())
 
 
-if uploaded_file is not None:
+# =====================================================
+# 4. DETECT PROBLEM TYPE
+# =====================================================
+
+def detect_problem_type(y):
+
+    if (
+        y.dtype == "object"
+        or y.dtype.name == "category"
+        or y.nunique() <= 20
+    ):
+        return "classification"
+
+    return "regression"
+
+
+# =====================================================
+# 5. PREPROCESSING
+# =====================================================
+
+def create_preprocessor(X):
+
+    numerical_columns = X.select_dtypes(
+        include=np.number
+    ).columns.tolist()
+
+    categorical_columns = X.select_dtypes(
+        exclude=np.number
+    ).columns.tolist()
+
+    # Numerical preprocessing
+    numerical_pipeline = Pipeline([
+        ("imputer", SimpleImputer(strategy="median")),
+        ("scaler", StandardScaler())
+    ])
+
+    # Categorical preprocessing
+    categorical_pipeline = Pipeline([
+        ("imputer", SimpleImputer(strategy="most_frequent")),
+        ("encoder", OneHotEncoder(handle_unknown="ignore"))
+    ])
+
+    # Combine both pipelines
+    preprocessor = ColumnTransformer([
+        ("numerical", numerical_pipeline, numerical_columns),
+        ("categorical", categorical_pipeline, categorical_columns)
+    ])
+
+    return preprocessor
+
+
+# =====================================================
+# 6. MODEL TRAINING AND EVALUATION
+# =====================================================
+
+def train_models(df, target):
+
+    X = df.drop(columns=[target])
+    y = df[target]
+
+    problem_type = detect_problem_type(y)
+
+    st.subheader("Machine Learning")
+
+    st.write("Detected Problem Type:", problem_type)
+
+    # Split data before fitting preprocessing steps
+    stratify = None
+
+    if problem_type == "classification":
+        if y.value_counts().min() >= 2:
+            stratify = y
 
     try:
-
-        df = read_dataset(uploaded_file)
-
-        st.success("Dataset uploaded successfully!")
-
-        st.subheader("Dataset Preview")
-        st.dataframe(df.head())
-
-        col1, col2 = st.columns(2)
-
-        col1.metric("Rows", df.shape[0])
-        col2.metric("Columns", df.shape[1])
-
-        # Target selection
-        st.subheader("2. Select Target Column")
-
-        target = st.selectbox(
-            "Choose the column you want to predict:",
-            df.columns
+        X_train, X_test, y_train, y_test = train_test_split(
+            X,
+            y,
+            test_size=0.2,
+            random_state=42,
+            stratify=stratify
         )
+    except ValueError as error:
+        st.error(f"Unable to split the dataset: {error}")
+        return
 
-        # Problem type selection
-        problem_type = st.selectbox(
-            "Select Problem Type:",
-            [
-                "Automatic Detection",
-                "Classification",
-                "Regression"
-            ]
-        )
+    preprocessor = create_preprocessor(X)
 
-        if problem_type == "Automatic Detection":
+    # Select suitable models
+    if problem_type == "classification":
 
-            if (
-                df[target].dtype == "object"
-                or df[target].dtype.name == "category"
-                or df[target].dtype == "bool"
-                or df[target].nunique() <= 10
-            ):
+        models = {
+            "Logistic Regression": LogisticRegression(
+                max_iter=1000
+            ),
+            "Decision Tree": DecisionTreeClassifier(
+                random_state=42
+            ),
+            "Random Forest": RandomForestClassifier(
+                random_state=42
+            )
+        }
 
-                detected_type = "Classification"
+    else:
+
+        models = {
+            "Linear Regression": LinearRegression(),
+            "Decision Tree": DecisionTreeRegressor(
+                random_state=42
+            ),
+            "Random Forest": RandomForestRegressor(
+                random_state=42
+            )
+        }
+
+    results = []
+    trained_models = {}
+
+    for model_name, model in models.items():
+
+        pipeline = Pipeline([
+            ("preprocessing", preprocessor),
+            ("model", model)
+        ])
+
+        try:
+            pipeline.fit(X_train, y_train)
+
+            predictions = pipeline.predict(X_test)
+
+            trained_models[model_name] = pipeline
+
+            if problem_type == "classification":
+
+                accuracy = accuracy_score(
+                    y_test,
+                    predictions
+                )
+
+                precision = precision_score(
+                    y_test,
+                    predictions,
+                    average="weighted",
+                    zero_division=0
+                )
+
+                recall = recall_score(
+                    y_test,
+                    predictions,
+                    average="weighted",
+                    zero_division=0
+                )
+
+                results.append({
+                    "Model": model_name,
+                    "Accuracy": accuracy,
+                    "Precision": precision,
+                    "Recall": recall
+                })
 
             else:
 
-                detected_type = "Regression"
+                mse = mean_squared_error(
+                    y_test,
+                    predictions
+                )
+
+                rmse = np.sqrt(mse)
+
+                r2 = r2_score(
+                    y_test,
+                    predictions
+                )
+
+                results.append({
+                    "Model": model_name,
+                    "RMSE": rmse,
+                    "R2 Score": r2
+                })
+
+        except Exception as error:
+            st.warning(f"{model_name} failed: {error}")
+
+    if not results:
+        st.error("No models could be trained.")
+        return
+
+    results_df = pd.DataFrame(results)
+
+    st.subheader("Model Evaluation")
+    st.dataframe(results_df)
+
+    # Select the best model
+    if problem_type == "classification":
+
+        best_model_name = results_df.sort_values(
+            by="Accuracy",
+            ascending=False
+        ).iloc[0]["Model"]
+
+    else:
+
+        best_model_name = results_df.sort_values(
+            by="RMSE",
+            ascending=True
+        ).iloc[0]["Model"]
+
+    best_model = trained_models[best_model_name]
+
+    st.success(f"Best Model: {best_model_name}")
+
+    return best_model, X, problem_type
+
+
+# =====================================================
+# 7. MAKE PREDICTIONS
+# =====================================================
+
+def make_prediction(model, X, problem_type):
+
+    st.subheader("Make a Prediction")
+
+    st.write("Enter values for a new observation.")
+
+    input_data = {}
+
+    for column in X.columns:
+
+        if pd.api.types.is_numeric_dtype(X[column]):
+
+            default_value = X[column].median()
+
+            if pd.isna(default_value):
+                default_value = 0
+
+            input_data[column] = st.number_input(
+                f"{column}",
+                value=float(default_value)
+            )
 
         else:
 
-            detected_type = problem_type
+            options = X[column].dropna().unique().tolist()
 
-        st.info(f"Problem Type: {detected_type}")
-
-        # =====================================
-        # 5. TRAIN MODELS
-        # =====================================
-
-        if st.button("🚀 Train Models"):
-
-            try:
-
-                clean_df = df.dropna(subset=[target]).copy()
-
-                if detected_type == "Regression":
-
-                    clean_df[target] = pd.to_numeric(
-                        clean_df[target],
-                        errors="coerce"
-                    )
-
-                    clean_df = clean_df.dropna(subset=[target])
-
-                X = clean_df.drop(columns=[target])
-                y = clean_df[target]
-
-                # Detect feature types
-                numerical_columns = X.select_dtypes(
-                    include=np.number
-                ).columns.tolist()
-
-                categorical_columns = X.select_dtypes(
-                    include=["object", "category", "bool"]
-                ).columns.tolist()
-
-                supported_columns = (
-                    numerical_columns + categorical_columns
+            if options:
+                input_data[column] = st.selectbox(
+                    f"{column}",
+                    options
+                )
+            else:
+                input_data[column] = st.text_input(
+                    f"{column}"
                 )
 
-                X = X[supported_columns]
+    if st.button("Predict"):
 
-                # Remove completely empty columns
-                X = X.dropna(axis=1, how="all")
+        new_data = pd.DataFrame([input_data])
 
-                numerical_columns = [
-                    c for c in numerical_columns if c in X.columns
-                ]
-
-                categorical_columns = [
-                    c for c in categorical_columns if c in X.columns
-                ]
-
-                if len(X) < 5:
-
-                    st.error(
-                        "Dataset must contain at least 5 valid rows."
-                    )
-
-                elif X.shape[1] == 0:
-
-                    st.error("No usable feature columns found.")
-
-                elif y.nunique() < 2:
-
-                    st.error(
-                        "Target must contain at least 2 different values."
-                    )
-
-                elif (
-                    detected_type == "Classification"
-                    and y.value_counts().min() < 2
-                ):
-
-                    st.error(
-                        "Each target class needs at least 2 records."
-                    )
-
-                else:
-
-                    # Split data
-                    X_train, X_test, y_train, y_test = train_test_split(
-                        X,
-                        y,
-                        test_size=0.2,
-                        random_state=42
-                    )
-
-                    if (
-                        detected_type == "Classification"
-                        and y_train.nunique() < 2
-                    ):
-
-                        st.error(
-                            "Training data contains only one target class. "
-                            "Please use a larger dataset."
-                        )
-
-                    else:
-
-                        # Select models
-                        if detected_type == "Classification":
-
-                            models = {
-                                "Logistic Regression":
-                                    LogisticRegression(max_iter=1000),
-
-                                "Decision Tree":
-                                    DecisionTreeClassifier(random_state=42),
-
-                                "Random Forest":
-                                    RandomForestClassifier(random_state=42)
-                            }
-
-                        else:
-
-                            models = {
-                                "Linear Regression":
-                                    LinearRegression(),
-
-                                "Decision Tree":
-                                    DecisionTreeRegressor(random_state=42),
-
-                                "Random Forest":
-                                    RandomForestRegressor(random_state=42)
-                            }
-
-                        results = []
-                        trained_models = {}
-
-                        progress = st.progress(0)
-
-                        for i, (name, model) in enumerate(models.items()):
-
-                            try:
-
-                                pipeline = Pipeline([
-                                    (
-                                        "preprocessor",
-                                        create_preprocessor(
-                                            numerical_columns,
-                                            categorical_columns
-                                        )
-                                    ),
-                                    ("model", model)
-                                ])
-
-                                pipeline.fit(X_train, y_train)
-
-                                predictions = pipeline.predict(X_test)
-
-                                if detected_type == "Classification":
-
-                                    result = {
-                                        "Model": name,
-
-                                        "Accuracy": accuracy_score(
-                                            y_test,
-                                            predictions
-                                        ),
-
-                                        "Precision": precision_score(
-                                            y_test,
-                                            predictions,
-                                            average="weighted",
-                                            zero_division=0
-                                        ),
-
-                                        "Recall": recall_score(
-                                            y_test,
-                                            predictions,
-                                            average="weighted",
-                                            zero_division=0
-                                        )
-                                    }
-
-                                else:
-
-                                    result = {
-                                        "Model": name,
-
-                                        "MAE": mean_absolute_error(
-                                            y_test,
-                                            predictions
-                                        ),
-
-                                        "R2 Score": (
-                                            r2_score(y_test, predictions)
-                                            if len(y_test) > 1
-                                            else np.nan
-                                        )
-                                    }
-
-                                results.append(result)
-                                trained_models[name] = pipeline
-
-                            except Exception as model_error:
-
-                                st.warning(
-                                    f"{name} could not be trained: "
-                                    f"{model_error}"
-                                )
-
-                            progress.progress((i + 1) / len(models))
-
-                        # Display results
-                        if trained_models:
-
-                            results_df = pd.DataFrame(results)
-
-                            st.success(
-                                "Training completed successfully!"
-                            )
-
-                            st.subheader("3. Model Comparison")
-                            st.dataframe(results_df)
-
-                            # Select best model
-                            if detected_type == "Classification":
-
-                                best_index = results_df[
-                                    "Accuracy"
-                                ].idxmax()
-
-                            else:
-
-                                best_index = results_df[
-                                    "MAE"
-                                ].idxmin()
-
-                            best_name = results_df.loc[
-                                best_index,
-                                "Model"
-                            ]
-
-                            best_model = trained_models[best_name]
-
-                            st.subheader("4. Best Model")
-
-                            st.success(f"Best Model: {best_name}")
-
-                            # Save model in session
-                            st.session_state["best_model"] = best_model
-
-                            st.session_state["feature_columns"] = (
-                                X.columns.tolist()
-                            )
-
-                            st.session_state["feature_data"] = X.copy()
-
-                            st.session_state["problem_type"] = (
-                                detected_type
-                            )
-
-                            st.session_state["target_name"] = target
-
-                            st.session_state["training_file_id"] = (
-                                uploaded_file.name,
-                                uploaded_file.size
-                            )
-
-                            st.session_state["best_model_name"] = best_name
-
-                            st.info(
-                                "Your model is ready to predict new data!"
-                            )
-
-                        else:
-
-                            st.error(
-                                "No model could be trained. "
-                                "Please check your dataset."
-                            )
-
-            except Exception as e:
-
-                st.error(f"Training error: {e}")
-
-    except Exception as e:
-
-        st.error(f"Could not read or process uploaded file: {e}")
-
-
-# =====================================
-# 6. PREDICTION SECTION
-# =====================================
-
-if (
-    "best_model" in st.session_state
-    and uploaded_file is not None
-    and st.session_state.get("training_file_id")
-    == (uploaded_file.name, uploaded_file.size)
-):
-
-    st.divider()
-
-    st.header("5. Predict New Data")
-
-    st.write(
-        "Enter new values or upload another dataset "
-        "to get predictions using your trained model."
-    )
-
-    best_model = st.session_state["best_model"]
-
-    feature_columns = st.session_state["feature_columns"]
-
-    feature_data = st.session_state["feature_data"]
-
-    # =====================================
-    # 7. MANUAL PREDICTION
-    # =====================================
-
-    st.subheader("Option 1: Enter New Data Manually")
-
-    with st.form("manual_prediction_form"):
-
-        new_values = {}
-
-        cols = st.columns(2)
-
-        for i, column in enumerate(feature_columns):
-
-            with cols[i % 2]:
-
-                if pd.api.types.is_numeric_dtype(
-                    feature_data[column]
-                ):
-
-                    default_value = float(
-                        feature_data[column].median()
-                    )
-
-                    new_values[column] = st.number_input(
-                        column,
-                        value=default_value,
-                        key=f"manual_{column}"
-                    )
-
-                else:
-
-                    available_values = (
-                        feature_data[column]
-                        .dropna()
-                        .unique()
-                        .tolist()
-                    )
-
-                    if available_values:
-
-                        new_values[column] = st.selectbox(
-                            column,
-                            available_values,
-                            key=f"manual_{column}"
-                        )
-
-                    else:
-
-                        new_values[column] = st.text_input(
-                            column,
-                            key=f"manual_{column}"
-                        )
-
-        predict_button = st.form_submit_button("🔮 Predict")
-
-    if predict_button:
-
-        new_data = pd.DataFrame(
-            [new_values],
-            columns=feature_columns
-        )
-
-        prediction = best_model.predict(new_data)
+        prediction = model.predict(new_data)
 
         st.success(f"Prediction: {prediction[0]}")
 
-    # =====================================
-    # 8. BATCH PREDICTION
-    # =====================================
 
-    st.divider()
+# =====================================================
+# 8. STREAMLIT APPLICATION
+# =====================================================
 
-    st.subheader("Option 2: Upload New Dataset")
+def main():
 
-    prediction_file = st.file_uploader(
-        "Upload a new CSV or Excel file without the target column",
-        type=["csv", "xlsx", "xls"],
-        key="prediction_file"
+    st.title("Universal Machine Learning Agent")
+
+    st.write(
+        "Upload a dataset to analyze, clean, preprocess, "
+        "train machine-learning models, and make predictions."
     )
 
-    if prediction_file is not None:
+    uploaded_file = st.file_uploader(
+        "Upload CSV or Excel File",
+        type=["csv", "xlsx"]
+    )
+
+    if uploaded_file is not None:
 
         try:
+            if uploaded_file.name.endswith(".csv"):
+                df = pd.read_csv(uploaded_file)
+            else:
+                df = pd.read_excel(uploaded_file)
 
-            new_df = read_dataset(prediction_file)
+        except Exception as error:
+            st.error(f"Could not read the file: {error}")
+            return
 
-            st.write("New Dataset Preview")
-            st.dataframe(new_df.head())
+        if df.empty:
+            st.error("The uploaded dataset is empty.")
+            return
 
-            missing_columns = [
-                c for c in feature_columns
-                if c not in new_df.columns
-            ]
+        st.subheader("Original Dataset")
+        st.dataframe(df.head())
 
-            if missing_columns:
+        analyze_dataset(df)
+        explore_dataset(df)
 
-                st.error(
-                    f"Missing required columns: {missing_columns}"
+        st.subheader("Select Target Column")
+
+        target = st.selectbox(
+            "Choose the column you want to predict:",
+            df.columns.tolist()
+        )
+
+        if st.button("Clean Data and Train Models"):
+
+            # Clean the dataset first
+            cleaned_df = clean_data(df, target)
+
+            if cleaned_df.empty:
+                st.error("No data remains after cleaning.")
+                return
+
+            # Train and evaluate models
+            training_result = train_models(
+                cleaned_df,
+                target
+            )
+
+            if training_result is not None:
+
+                best_model, X, problem_type = training_result
+
+                # Make predictions using the best model
+                make_prediction(
+                    best_model,
+                    X,
+                    problem_type
                 )
 
-            else:
 
-                new_df = new_df[feature_columns]
-
-                if st.button("🔮 Predict All Rows"):
-
-                    predictions = best_model.predict(new_df)
-
-                    output_df = new_df.copy()
-
-                    output_df[
-                        st.session_state["target_name"] + "_Prediction"
-                    ] = predictions
-
-                    st.success("Predictions completed!")
-
-                    st.dataframe(output_df)
-
-                    csv = output_df.to_csv(
-                        index=False
-                    ).encode("utf-8-sig")
-
-                    st.download_button(
-                        "⬇️ Download Predictions",
-                        data=csv,
-                        file_name="predictions.csv",
-                        mime="text/csv"
-                    )
-
-        except Exception as e:
-
-            st.error(f"Prediction error: {e}")
+if __name__ == "__main__":
+    main()
