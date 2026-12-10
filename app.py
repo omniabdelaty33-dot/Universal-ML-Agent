@@ -24,6 +24,7 @@ from sklearn.metrics import (
     r2_score
 )
 
+
 # =====================================================
 # 1. DATA ANALYSIS
 # =====================================================
@@ -85,8 +86,10 @@ def clean_data(df, target):
     if missing_targets > 0:
         df = df.dropna(subset=[target])
 
-    st.write("Rows removed because target was missing:",
-             missing_targets)
+    st.write(
+        "Rows removed because target was missing:",
+        missing_targets
+    )
 
     st.write("Missing values after cleaning:")
     st.write(df.isnull().sum())
@@ -119,6 +122,7 @@ def explore_dataset(df):
     st.write(categorical_columns)
 
     for column in categorical_columns:
+
         st.write(f"Unique values in {column}:")
         st.write(df[column].nunique())
 
@@ -193,10 +197,12 @@ def train_models(df, target):
     stratify = None
 
     if problem_type == "classification":
+
         if y.value_counts().min() >= 2:
             stratify = y
 
     try:
+
         X_train, X_test, y_train, y_test = train_test_split(
             X,
             y,
@@ -204,9 +210,11 @@ def train_models(df, target):
             random_state=42,
             stratify=stratify
         )
+
     except ValueError as error:
+
         st.error(f"Unable to split the dataset: {error}")
-        return
+        return None
 
     preprocessor = create_preprocessor(X)
 
@@ -217,9 +225,11 @@ def train_models(df, target):
             "Logistic Regression": LogisticRegression(
                 max_iter=1000
             ),
+
             "Decision Tree": DecisionTreeClassifier(
                 random_state=42
             ),
+
             "Random Forest": RandomForestClassifier(
                 random_state=42
             )
@@ -229,9 +239,11 @@ def train_models(df, target):
 
         models = {
             "Linear Regression": LinearRegression(),
+
             "Decision Tree": DecisionTreeRegressor(
                 random_state=42
             ),
+
             "Random Forest": RandomForestRegressor(
                 random_state=42
             )
@@ -248,6 +260,7 @@ def train_models(df, target):
         ])
 
         try:
+
             pipeline.fit(X_train, y_train)
 
             predictions = pipeline.predict(X_test)
@@ -303,11 +316,13 @@ def train_models(df, target):
                 })
 
         except Exception as error:
+
             st.warning(f"{model_name} failed: {error}")
 
     if not results:
+
         st.error("No models could be trained.")
-        return
+        return None
 
     results_df = pd.DataFrame(results)
 
@@ -344,6 +359,17 @@ def make_prediction(model, X, problem_type):
 
     st.subheader("Make a Prediction")
 
+    st.write(
+        "You can make predictions manually or upload "
+        "a new dataset."
+    )
+
+    # =================================================
+    # OPTION 1: MANUAL PREDICTION
+    # =================================================
+
+    st.subheader("1. Manual Prediction")
+
     st.write("Enter values for a new observation.")
 
     input_data = {}
@@ -359,7 +385,8 @@ def make_prediction(model, X, problem_type):
 
             input_data[column] = st.number_input(
                 f"{column}",
-                value=float(default_value)
+                value=float(default_value),
+                key=f"manual_{column}"
             )
 
         else:
@@ -367,22 +394,126 @@ def make_prediction(model, X, problem_type):
             options = X[column].dropna().unique().tolist()
 
             if options:
+
                 input_data[column] = st.selectbox(
                     f"{column}",
-                    options
+                    options,
+                    key=f"manual_{column}"
                 )
+
             else:
+
                 input_data[column] = st.text_input(
-                    f"{column}"
+                    f"{column}",
+                    key=f"manual_{column}"
                 )
 
-    if st.button("Predict"):
+    if st.button("Predict Manually"):
 
-        new_data = pd.DataFrame([input_data])
+        try:
 
-        prediction = model.predict(new_data)
+            new_data = pd.DataFrame([input_data])
 
-        st.success(f"Prediction: {prediction[0]}")
+            prediction = model.predict(new_data)
+
+            st.success("Prediction completed!")
+
+            st.write("Predicted Result:")
+            st.write(prediction[0])
+
+        except Exception as error:
+
+            st.error(f"Prediction failed: {error}")
+
+    # =================================================
+    # OPTION 2: UPLOAD NEW DATASET
+    # =================================================
+
+    st.divider()
+
+    st.subheader("2. Upload New Data")
+
+    st.write(
+        "Upload a CSV or Excel file containing new data "
+        "to generate predictions for multiple rows."
+    )
+
+    uploaded_file = st.file_uploader(
+        "Upload New Dataset",
+        type=["csv", "xlsx"],
+        key="prediction_file"
+    )
+
+    if uploaded_file is not None:
+
+        try:
+
+            if uploaded_file.name.endswith(".csv"):
+
+                new_df = pd.read_csv(uploaded_file)
+
+            else:
+
+                new_df = pd.read_excel(uploaded_file)
+
+            st.write("Uploaded Dataset Preview:")
+            st.dataframe(new_df.head())
+
+            # Check required columns
+            missing_columns = [
+                column for column in X.columns
+                if column not in new_df.columns
+            ]
+
+            if missing_columns:
+
+                st.error(
+                    f"Missing required columns: {missing_columns}"
+                )
+
+            elif new_df.empty:
+
+                st.error("The uploaded dataset is empty.")
+
+            else:
+
+                # Keep the same feature columns and order
+                new_df = new_df[X.columns]
+
+                if st.button("Predict Uploaded Data"):
+
+                    predictions = model.predict(new_df)
+
+                    # Add predictions to uploaded dataset
+                    result_df = new_df.copy()
+
+                    result_df["Predicted Result"] = predictions
+
+                    st.success(
+                        "Predictions generated successfully!"
+                    )
+
+                    st.subheader("Prediction Results")
+
+                    st.dataframe(result_df)
+
+                    # Download predictions
+                    csv = result_df.to_csv(
+                        index=False
+                    ).encode("utf-8")
+
+                    st.download_button(
+                        label="Download Predictions as CSV",
+                        data=csv,
+                        file_name="prediction_results.csv",
+                        mime="text/csv"
+                    )
+
+        except Exception as error:
+
+            st.error(
+                f"Error processing uploaded file: {error}"
+            )
 
 
 # =====================================================
@@ -398,24 +529,41 @@ def main():
         "train machine-learning models, and make predictions."
     )
 
+    # Initialize session state
+    if "trained_model" not in st.session_state:
+        st.session_state.trained_model = None
+
+    if "training_features" not in st.session_state:
+        st.session_state.training_features = None
+
+    if "problem_type" not in st.session_state:
+        st.session_state.problem_type = None
+
     uploaded_file = st.file_uploader(
         "Upload CSV or Excel File",
-        type=["csv", "xlsx"]
+        type=["csv", "xlsx"],
+        key="training_file"
     )
 
     if uploaded_file is not None:
 
         try:
+
             if uploaded_file.name.endswith(".csv"):
+
                 df = pd.read_csv(uploaded_file)
+
             else:
+
                 df = pd.read_excel(uploaded_file)
 
         except Exception as error:
+
             st.error(f"Could not read the file: {error}")
             return
 
         if df.empty:
+
             st.error("The uploaded dataset is empty.")
             return
 
@@ -429,34 +577,49 @@ def main():
 
         target = st.selectbox(
             "Choose the column you want to predict:",
-            df.columns.tolist()
+            df.columns.tolist(),
+            key="target_column"
         )
 
         if st.button("Clean Data and Train Models"):
+
+            # Reset previous model
+            st.session_state.trained_model = None
+            st.session_state.training_features = None
+            st.session_state.problem_type = None
 
             # Clean the dataset first
             cleaned_df = clean_data(df, target)
 
             if cleaned_df.empty:
+
                 st.error("No data remains after cleaning.")
-                return
 
-            # Train and evaluate models
-            training_result = train_models(
-                cleaned_df,
-                target
-            )
+            else:
 
-            if training_result is not None:
-
-                best_model, X, problem_type = training_result
-
-                # Make predictions using the best model
-                make_prediction(
-                    best_model,
-                    X,
-                    problem_type
+                # Train and evaluate models
+                training_result = train_models(
+                    cleaned_df,
+                    target
                 )
+
+                if training_result is not None:
+
+                    best_model, X, problem_type = training_result
+
+                    # Save trained model for future predictions
+                    st.session_state.trained_model = best_model
+                    st.session_state.training_features = X
+                    st.session_state.problem_type = problem_type
+
+    # Display prediction tools after successful training
+    if st.session_state.trained_model is not None:
+
+        make_prediction(
+            st.session_state.trained_model,
+            st.session_state.training_features,
+            st.session_state.problem_type
+        )
 
 
 if __name__ == "__main__":
