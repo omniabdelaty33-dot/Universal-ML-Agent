@@ -11,10 +11,7 @@ from sklearn.preprocessing import StandardScaler, OneHotEncoder
 
 from sklearn.linear_model import LogisticRegression, LinearRegression
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
-from sklearn.ensemble import (
-    RandomForestClassifier,
-    RandomForestRegressor
-)
+from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 
 from sklearn.metrics import (
     accuracy_score,
@@ -25,89 +22,99 @@ from sklearn.metrics import (
 )
 
 
-# =====================================================
-# 1. DATA ANALYSIS
-# =====================================================
+# --------------------------------------------------
+# 1. PAGE CONFIGURATION
+# --------------------------------------------------
+
+st.set_page_config(
+    page_title="Universal Machine Learning Agent",
+    page_icon="🤖",
+    layout="wide"
+)
+
+st.title("🤖 Universal Machine Learning Agent")
+st.write("Upload your dataset, analyze it, train ML models, and make predictions.")
+
+
+# --------------------------------------------------
+# 2. DATASET ANALYSIS
+# --------------------------------------------------
 
 def analyze_dataset(df):
 
-    st.subheader("Dataset Overview")
+    st.subheader("Dataset Analysis")
 
-    st.write("Number of rows:", df.shape[0])
-    st.write("Number of columns:", df.shape[1])
+    col1, col2, col3 = st.columns(3)
 
-    st.write("Column Names:")
-    st.write(df.columns.tolist())
+    col1.metric("Rows", df.shape[0])
+    col2.metric("Columns", df.shape[1])
+    col3.metric("Duplicates", df.duplicated().sum())
 
-    st.write("Data Types:")
-    st.write(df.dtypes)
+    st.write("### Dataset Preview")
+    st.dataframe(df.head(), use_container_width=True)
 
-    st.write("Missing Values:")
-    st.write(df.isnull().sum())
+    st.write("### Column Information")
 
-    st.write("Duplicate Rows:")
-    st.write(df.duplicated().sum())
+    info_df = pd.DataFrame({
+        "Column": df.columns,
+        "Data Type": df.dtypes.astype(str).values,
+        "Missing Values": df.isnull().sum().values
+    })
 
-    st.write("Statistical Summary:")
-    st.write(df.describe(include="all"))
+    st.dataframe(info_df, use_container_width=True)
+
+    st.write("### Statistical Summary")
+    st.dataframe(df.describe(include="all"), use_container_width=True)
 
 
-# =====================================================
-# 2. DATA CLEANING
-# =====================================================
+# --------------------------------------------------
+# 3. DATA CLEANING
+# --------------------------------------------------
 
 def clean_data(df, target):
 
-    df = df.copy()
-
     st.subheader("Data Cleaning")
 
-    # Remove completely duplicated rows
-    duplicates = df.duplicated().sum()
-    df = df.drop_duplicates()
+    df = df.copy()
 
-    st.write("Duplicate rows removed:", duplicates)
+    original_rows = len(df)
 
-    # Replace infinite numerical values with missing values
-    numeric_columns = df.select_dtypes(
-        include=np.number
-    ).columns
+    # Remove duplicate rows
+    df.drop_duplicates(inplace=True)
+
+    # Replace infinity values in numerical columns
+    numeric_columns = df.select_dtypes(include=np.number).columns
 
     df[numeric_columns] = df[numeric_columns].replace(
         [np.inf, -np.inf],
         np.nan
     )
 
-    st.write("Infinite values replaced with missing values.")
+    # Remove rows where target is missing
+    df.dropna(subset=[target], inplace=True)
 
-    # Remove rows where the target value is missing
-    missing_targets = df[target].isnull().sum()
+    removed_rows = original_rows - len(df)
 
-    if missing_targets > 0:
-        df = df.dropna(subset=[target])
+    st.success(f"Removed {removed_rows} duplicate or invalid-target rows.")
 
-    st.write(
-        "Rows removed because target was missing:",
-        missing_targets
-    )
+    st.write("### Remaining Missing Values")
+    st.dataframe(df.isnull().sum().to_frame("Missing Values"))
 
-    st.write("Missing values after cleaning:")
-    st.write(df.isnull().sum())
-
-    st.write("Dataset shape after cleaning:", df.shape)
+    st.write("### Cleaned Dataset Shape")
+    st.write(f"Rows: {df.shape[0]} | Columns: {df.shape[1]}")
 
     return df
 
 
-# =====================================================
-# 3. EXPLORE DATASET
-# =====================================================
+# --------------------------------------------------
+# 4. DATASET EXPLORATION
+# --------------------------------------------------
 
 def explore_dataset(df):
 
-    st.subheader("Data Exploration")
+    st.subheader("Dataset Exploration")
 
-    numerical_columns = df.select_dtypes(
+    numeric_columns = df.select_dtypes(
         include=np.number
     ).columns.tolist()
 
@@ -115,91 +122,114 @@ def explore_dataset(df):
         exclude=np.number
     ).columns.tolist()
 
-    st.write("Numerical Columns:")
-    st.write(numerical_columns)
+    st.write("### Numerical Columns")
+    st.write(numeric_columns)
 
-    st.write("Categorical Columns:")
+    st.write("### Categorical Columns")
     st.write(categorical_columns)
 
-    for column in categorical_columns:
+    if categorical_columns:
 
-        st.write(f"Unique values in {column}:")
-        st.write(df[column].nunique())
+        st.write("### Categorical Column Unique Values")
+
+        for column in categorical_columns:
+
+            st.write(f"**{column}:** {df[column].nunique()} unique values")
 
 
-# =====================================================
-# 4. DETECT PROBLEM TYPE
-# =====================================================
+# --------------------------------------------------
+# 5. DETECT ML PROBLEM TYPE
+# --------------------------------------------------
 
 def detect_problem_type(y):
 
     if (
-        y.dtype == "object"
-        or y.dtype.name == "category"
+        pd.api.types.is_object_dtype(y)
+        or pd.api.types.is_categorical_dtype(y)
+        or pd.api.types.is_bool_dtype(y)
         or y.nunique() <= 20
     ):
+
         return "classification"
 
     return "regression"
 
 
-# =====================================================
-# 5. PREPROCESSING
-# =====================================================
+# --------------------------------------------------
+# 6. CREATE PREPROCESSOR
+# --------------------------------------------------
 
 def create_preprocessor(X):
 
-    numerical_columns = X.select_dtypes(
+    numeric_features = X.select_dtypes(
         include=np.number
     ).columns.tolist()
 
-    categorical_columns = X.select_dtypes(
+    categorical_features = X.select_dtypes(
         exclude=np.number
     ).columns.tolist()
 
-    # Numerical preprocessing
-    numerical_pipeline = Pipeline([
+    numeric_transformer = Pipeline(steps=[
         ("imputer", SimpleImputer(strategy="median")),
         ("scaler", StandardScaler())
     ])
 
-    # Categorical preprocessing
-    categorical_pipeline = Pipeline([
+    categorical_transformer = Pipeline(steps=[
         ("imputer", SimpleImputer(strategy="most_frequent")),
         ("encoder", OneHotEncoder(handle_unknown="ignore"))
     ])
 
-    # Combine both pipelines
-    preprocessor = ColumnTransformer([
-        ("numerical", numerical_pipeline, numerical_columns),
-        ("categorical", categorical_pipeline, categorical_columns)
-    ])
+    preprocessor = ColumnTransformer(
+        transformers=[
+            ("num", numeric_transformer, numeric_features),
+            ("cat", categorical_transformer, categorical_features)
+        ]
+    )
 
     return preprocessor
 
 
-# =====================================================
-# 6. MODEL TRAINING AND EVALUATION
-# =====================================================
+# --------------------------------------------------
+# 7. TRAIN AND EVALUATE MODELS
+# --------------------------------------------------
 
-def train_models(df, target):
+def train_models(df, target, selected_task):
+
+    st.subheader("Model Training")
 
     X = df.drop(columns=[target])
     y = df[target]
 
-    problem_type = detect_problem_type(y)
+    # Select problem type
+    if selected_task == "Automatic Detection":
 
-    st.subheader("Machine Learning")
+        problem_type = detect_problem_type(y)
 
-    st.write("Detected Problem Type:", problem_type)
+    else:
 
-    # Split data before fitting preprocessing steps
-    stratify = None
+        problem_type = selected_task.lower()
+
+    st.info(f"Selected ML Task: {problem_type.capitalize()}")
+
+    if X.empty:
+        st.error("No feature columns are available for training.")
+        return None, None, None
+
+    if len(df) < 4:
+        st.error("The dataset needs at least 4 rows for model training.")
+        return None, None, None
+
+    # Split dataset
+    stratify_data = None
 
     if problem_type == "classification":
 
+        if y.nunique() < 2:
+            st.error("Classification requires at least two target classes.")
+            return None, None, None
+
         if y.value_counts().min() >= 2:
-            stratify = y
+            stratify_data = y
 
     try:
 
@@ -208,20 +238,21 @@ def train_models(df, target):
             y,
             test_size=0.2,
             random_state=42,
-            stratify=stratify
+            stratify=stratify_data
         )
 
-    except ValueError as error:
+    except ValueError as e:
 
-        st.error(f"Unable to split the dataset: {error}")
-        return None
+        st.error(f"Could not split the dataset: {e}")
+        return None, None, None
 
     preprocessor = create_preprocessor(X)
 
-    # Select suitable models
+    # Define models
     if problem_type == "classification":
 
         models = {
+
             "Logistic Regression": LogisticRegression(
                 max_iter=1000
             ),
@@ -233,11 +264,13 @@ def train_models(df, target):
             "Random Forest": RandomForestClassifier(
                 random_state=42
             )
+
         }
 
     else:
 
         models = {
+
             "Linear Regression": LinearRegression(),
 
             "Decision Tree": DecisionTreeRegressor(
@@ -247,19 +280,21 @@ def train_models(df, target):
             "Random Forest": RandomForestRegressor(
                 random_state=42
             )
+
         }
 
     results = []
     trained_models = {}
 
+    # Train and evaluate each model
     for model_name, model in models.items():
 
-        pipeline = Pipeline([
-            ("preprocessing", preprocessor),
-            ("model", model)
-        ])
-
         try:
+
+            pipeline = Pipeline(steps=[
+                ("preprocessor", preprocessor),
+                ("model", model)
+            ])
 
             pipeline.fit(X_train, y_train)
 
@@ -289,20 +324,22 @@ def train_models(df, target):
                 )
 
                 results.append({
+
                     "Model": model_name,
                     "Accuracy": accuracy,
                     "Precision": precision,
                     "Recall": recall
+
                 })
 
             else:
 
-                mse = mean_squared_error(
-                    y_test,
-                    predictions
+                rmse = np.sqrt(
+                    mean_squared_error(
+                        y_test,
+                        predictions
+                    )
                 )
-
-                rmse = np.sqrt(mse)
 
                 r2 = r2_score(
                     y_test,
@@ -310,39 +347,49 @@ def train_models(df, target):
                 )
 
                 results.append({
+
                     "Model": model_name,
                     "RMSE": rmse,
                     "R2 Score": r2
+
                 })
 
-        except Exception as error:
+        except Exception as e:
 
-            st.warning(f"{model_name} failed: {error}")
+            st.warning(f"{model_name} could not be trained: {e}")
 
     if not results:
 
-        st.error("No models could be trained.")
-        return None
+        st.error("No models were successfully trained.")
+        return None, None, None
+
+    # --------------------------------------------------
+    # MODEL EVALUATION TABLE
+    # --------------------------------------------------
+
+    st.subheader("Model Evaluation")
 
     results_df = pd.DataFrame(results)
 
-    st.subheader("Model Evaluation")
-    st.dataframe(results_df)
+    st.dataframe(
+        results_df,
+        use_container_width=True
+    )
 
-    # Select the best model
+    # Select best model
     if problem_type == "classification":
 
-        best_model_name = results_df.sort_values(
-            by="Accuracy",
-            ascending=False
-        ).iloc[0]["Model"]
+        best_model_name = max(
+            results,
+            key=lambda x: x["Accuracy"]
+        )["Model"]
 
     else:
 
-        best_model_name = results_df.sort_values(
-            by="RMSE",
-            ascending=True
-        ).iloc[0]["Model"]
+        best_model_name = min(
+            results,
+            key=lambda x: x["RMSE"]
+        )["Model"]
 
     best_model = trained_models[best_model_name]
 
@@ -351,118 +398,107 @@ def train_models(df, target):
     return best_model, X, problem_type
 
 
-# =====================================================
-# 7. MAKE PREDICTIONS
-# =====================================================
+# --------------------------------------------------
+# 8. MAKE PREDICTIONS
+# --------------------------------------------------
 
 def make_prediction(model, X, problem_type):
 
     st.subheader("Make a Prediction")
 
-    st.write(
-        "You can make predictions manually or upload "
-        "a new dataset."
-    )
+    # Manual prediction
+    st.write("### Manual Prediction")
 
-    # =================================================
-    # OPTION 1: MANUAL PREDICTION
-    # =================================================
+    with st.form("manual_prediction_form"):
 
-    st.subheader("1. Manual Prediction")
+        input_data = {}
 
-    st.write("Enter values for a new observation.")
+        for column in X.columns:
 
-    input_data = {}
+            if pd.api.types.is_numeric_dtype(X[column]):
 
-    for column in X.columns:
+                default_value = float(
+                    X[column].median()
+                )
 
-        if pd.api.types.is_numeric_dtype(X[column]):
-
-            default_value = X[column].median()
-
-            if pd.isna(default_value):
-                default_value = 0
-
-            input_data[column] = st.number_input(
-                f"{column}",
-                value=float(default_value),
-                key=f"manual_{column}"
-            )
-
-        else:
-
-            options = X[column].dropna().unique().tolist()
-
-            if options:
-
-                input_data[column] = st.selectbox(
-                    f"{column}",
-                    options,
+                input_data[column] = st.number_input(
+                    column,
+                    value=default_value,
                     key=f"manual_{column}"
                 )
 
             else:
 
-                input_data[column] = st.text_input(
-                    f"{column}",
-                    key=f"manual_{column}"
-                )
+                options = X[column].dropna().unique().tolist()
 
-    if st.button("Predict Manually"):
+                if options:
 
-        try:
+                    input_data[column] = st.selectbox(
+                        column,
+                        options,
+                        key=f"manual_{column}"
+                    )
 
-            new_data = pd.DataFrame([input_data])
+                else:
 
-            prediction = model.predict(new_data)
+                    input_data[column] = st.text_input(
+                        column,
+                        key=f"manual_{column}"
+                    )
 
-            st.success("Prediction completed!")
+        manual_submit = st.form_submit_button(
+            "Predict"
+        )
 
-            st.write("Predicted Result:")
-            st.write(prediction[0])
+    if manual_submit:
 
-        except Exception as error:
+        input_df = pd.DataFrame(
+            [input_data],
+            columns=X.columns
+        )
 
-            st.error(f"Prediction failed: {error}")
+        prediction = model.predict(input_df)
 
-    # =================================================
-    # OPTION 2: UPLOAD NEW DATASET
-    # =================================================
+        st.success(f"Prediction: {prediction[0]}")
 
+    # Upload new data for batch prediction
     st.divider()
 
-    st.subheader("2. Upload New Data")
+    st.write("### Upload New Data for Prediction")
 
-    st.write(
-        "Upload a CSV or Excel file containing new data "
-        "to generate predictions for multiple rows."
-    )
-
-    uploaded_file = st.file_uploader(
-        "Upload New Dataset",
+    uploaded_prediction_file = st.file_uploader(
+        "Upload a CSV or Excel file",
         type=["csv", "xlsx"],
         key="prediction_file"
     )
 
-    if uploaded_file is not None:
+    if uploaded_prediction_file is not None:
 
         try:
 
-            if uploaded_file.name.endswith(".csv"):
+            if uploaded_prediction_file.name.endswith(".csv"):
 
-                new_df = pd.read_csv(uploaded_file)
+                new_data = pd.read_csv(
+                    uploaded_prediction_file
+                )
 
             else:
 
-                new_df = pd.read_excel(uploaded_file)
+                new_data = pd.read_excel(
+                    uploaded_prediction_file
+                )
 
-            st.write("Uploaded Dataset Preview:")
-            st.dataframe(new_df.head())
+            st.write("### Uploaded Data Preview")
+
+            st.dataframe(
+                new_data.head(),
+                use_container_width=True
+            )
 
             # Check required columns
             missing_columns = [
                 column for column in X.columns
-                if column not in new_df.columns
+                if column not in new_data.columns
             ]
 
             if missing_columns:
@@ -471,78 +507,61 @@ def make_prediction(model, X, problem_type):
                     f"Missing required columns: {missing_columns}"
                 )
 
-            elif new_df.empty:
-
-                st.error("The uploaded dataset is empty.")
-
             else:
 
-                # Keep the same feature columns and order
-                new_df = new_df[X.columns]
+                if st.button("Generate Predictions"):
 
-                if st.button("Predict Uploaded Data"):
+                    prediction_data = new_data[X.columns]
 
-                    predictions = model.predict(new_df)
-
-                    # Add predictions to uploaded dataset
-                    result_df = new_df.copy()
-
-                    result_df["Predicted Result"] = predictions
-
-                    st.success(
-                        "Predictions generated successfully!"
+                    predictions = model.predict(
+                        prediction_data
                     )
 
-                    st.subheader("Prediction Results")
+                    new_data["Predicted Result"] = predictions
 
-                    st.dataframe(result_df)
+                    st.success("Predictions generated successfully!")
+
+                    st.write("### Prediction Results")
+
+                    st.dataframe(
+                        new_data,
+                        use_container_width=True
+                    )
 
                     # Download predictions
-                    csv = result_df.to_csv(
+                    csv_data = new_data.to_csv(
                         index=False
                     ).encode("utf-8")
 
                     st.download_button(
-                        label="Download Predictions as CSV",
-                        data=csv,
-                        file_name="prediction_results.csv",
+                        label="Download Predictions",
+                        data=csv_data,
+                        file_name="predictions.csv",
                         mime="text/csv"
                     )
 
-        except Exception as error:
+        except Exception as e:
 
-            st.error(
-                f"Error processing uploaded file: {error}"
-            )
+            st.error(f"Error processing uploaded file: {e}")
 
 
-# =====================================================
-# 8. STREAMLIT APPLICATION
-# =====================================================
+# --------------------------------------------------
+# 9. MAIN APPLICATION
+# --------------------------------------------------
 
 def main():
 
-    st.title("Universal Machine Learning Agent")
+    st.sidebar.title("Navigation")
 
-    st.write(
-        "Upload a dataset to analyze, clean, preprocess, "
-        "train machine-learning models, and make predictions."
+    st.sidebar.write(
+        "Universal Machine Learning Agent"
     )
 
-    # Initialize session state
-    if "trained_model" not in st.session_state:
-        st.session_state.trained_model = None
-
-    if "training_features" not in st.session_state:
-        st.session_state.training_features = None
-
-    if "problem_type" not in st.session_state:
-        st.session_state.problem_type = None
+    st.header("Upload Your Dataset")
 
     uploaded_file = st.file_uploader(
-        "Upload CSV or Excel File",
-        type=["csv", "xlsx"],
-        key="training_file"
+        "Choose a CSV or Excel file",
+        type=["csv", "xlsx"]
     )
 
     if uploaded_file is not None:
@@ -557,70 +576,76 @@ def main():
 
                 df = pd.read_excel(uploaded_file)
 
-        except Exception as error:
+            st.success("Dataset uploaded successfully!")
 
-            st.error(f"Could not read the file: {error}")
-            return
+            # Dataset analysis
+            analyze_dataset(df)
 
-        if df.empty:
+            # Dataset exploration
+            explore_dataset(df)
 
-            st.error("The uploaded dataset is empty.")
-            return
+            # Select target column
+            st.subheader("Select Target Column")
 
-        st.subheader("Original Dataset")
-        st.dataframe(df.head())
+            target = st.selectbox(
+                "Choose the column you want to predict",
+                df.columns
+            )
 
-        analyze_dataset(df)
-        explore_dataset(df)
+            # Select ML task
+            st.subheader("Select Machine Learning Task")
 
-        st.subheader("Select Target Column")
+            selected_task = st.selectbox(
+                "Choose the ML task",
+                [
+                    "Automatic Detection",
+                    "Classification",
+                    "Regression"
+                ]
+            )
 
-        target = st.selectbox(
-            "Choose the column you want to predict:",
-            df.columns.tolist(),
-            key="target_column"
-        )
+            # Train models
+            if st.button("Clean Data and Train Models"):
 
-        if st.button("Clean Data and Train Models"):
-
-            # Reset previous model
-            st.session_state.trained_model = None
-            st.session_state.training_features = None
-            st.session_state.problem_type = None
-
-            # Clean the dataset first
-            cleaned_df = clean_data(df, target)
-
-            if cleaned_df.empty:
-
-                st.error("No data remains after cleaning.")
-
-            else:
-
-                # Train and evaluate models
-                training_result = train_models(
-                    cleaned_df,
+                cleaned_df = clean_data(
+                    df,
                     target
                 )
 
-                if training_result is not None:
+                best_model, X, problem_type = train_models(
+                    cleaned_df,
+                    target,
+                    selected_task
+                )
 
-                    best_model, X, problem_type = training_result
+                if best_model is not None:
 
-                    # Save trained model for future predictions
-                    st.session_state.trained_model = best_model
-                    st.session_state.training_features = X
-                    st.session_state.problem_type = problem_type
+                    st.session_state["model"] = best_model
+                    st.session_state["X"] = X
+                    st.session_state["problem_type"] = problem_type
 
-    # Display prediction tools after successful training
-    if st.session_state.trained_model is not None:
+                    st.success("Model training completed!")
 
-        make_prediction(
-            st.session_state.trained_model,
-            st.session_state.training_features,
-            st.session_state.problem_type
-        )
+            # Prediction section
+            if "model" in st.session_state:
 
+                st.divider()
+
+                make_prediction(
+                    st.session_state["model"],
+                    st.session_state["X"],
+                    st.session_state["problem_type"]
+                )
+
+        except Exception as e:
+
+            st.error(f"An error occurred: {e}")
+
+
+# --------------------------------------------------
+# 10. RUN APPLICATION
+# --------------------------------------------------
 
 if __name__ == "__main__":
+
     main()
